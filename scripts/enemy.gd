@@ -4,6 +4,7 @@ var target
 var health := 100
 var move_speed := 2.5
 var attack_cooldown := 0.0
+var body_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -21,7 +22,7 @@ func _ready() -> void:
 	body_mesh.height = 1.8
 	body.mesh = body_mesh
 	body.position.y = 0.9
-	var body_material := StandardMaterial3D.new()
+	body_material = StandardMaterial3D.new()
 	body_material.albedo_color = Color(0.43, 0.19, 0.15)
 	body_material.roughness = 0.92
 	body.material_override = body_material
@@ -72,5 +73,8 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: int) -> void:
 	health = maxi(0, health - amount)
+	body_material.albedo_color = Color(0.82, 0.27, 0.18)
+	var hit_flash := create_tween()
+	hit_flash.tween_property(body_material, "albedo_color", Color(0.43, 0.19, 0.15), 0.16)
 	if health == 0:
 		queue_free()
