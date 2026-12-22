@@ -1,9 +1,12 @@
 extends CharacterBody3D
 
+signal defeated
+
 var target
 var health := 100
 var move_speed := 2.5
 var attack_cooldown := 0.0
+var stun_timer := 0.0
 var body_material: StandardMaterial3D
 
 
@@ -43,6 +46,16 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	stun_timer = maxf(0.0, stun_timer - delta)
+	if stun_timer > 0.0:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
+		if not is_on_floor():
+			velocity.y -= 24.0 * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		return
 	if not is_instance_valid(target) or not target.visible:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * delta)
@@ -72,9 +85,16 @@ func _physics_process(delta: float) -> void:
 
 
 func take_damage(amount: int) -> void:
+	if health <= 0:
+		return
 	health = maxi(0, health - amount)
 	body_material.albedo_color = Color(0.82, 0.27, 0.18)
 	var hit_flash := create_tween()
 	hit_flash.tween_property(body_material, "albedo_color", Color(0.43, 0.19, 0.15), 0.16)
 	if health == 0:
+		defeated.emit()
 		queue_free()
+
+
+func apply_stun(duration: float) -> void:
+	stun_timer = maxf(stun_timer, duration)

@@ -7,6 +7,8 @@ var acceleration := 24.0
 var health := 100
 var damage_cooldown := 0.0
 var spawn_position := Vector3(-7.0, 0.0, 2.0)
+var firearm_model: Node3D
+var melee_model: MeshInstance3D
 
 
 func _ready() -> void:
@@ -29,8 +31,24 @@ func _ready() -> void:
 	material.roughness = 0.95
 	body_mesh.material_override = material
 	add_child(body_mesh)
+	firearm_model = Node3D.new()
+	add_child(firearm_model)
 	_add_weapon_part(Vector3(0.42, 1.08, -0.3), Vector3(0.16, 0.12, 0.48), Color(0.11, 0.12, 0.13))
 	_add_weapon_part(Vector3(0.42, 0.98, -0.12), Vector3(0.18, 0.2, 0.16), Color(0.16, 0.16, 0.15))
+	melee_model = MeshInstance3D.new()
+	var melee_mesh := CylinderMesh.new()
+	melee_mesh.top_radius = 0.07
+	melee_mesh.bottom_radius = 0.07
+	melee_mesh.height = 0.9
+	melee_model.mesh = melee_mesh
+	melee_model.position = Vector3(0.55, 1.0, -0.35)
+	melee_model.rotation.z = PI / 2.0
+	var melee_material := StandardMaterial3D.new()
+	melee_material.albedo_color = Color(0.4, 0.29, 0.18)
+	melee_material.roughness = 0.85
+	melee_model.material_override = melee_material
+	add_child(melee_model)
+	set_weapon_type("hitscan")
 
 
 func _physics_process(delta: float) -> void:
@@ -65,6 +83,11 @@ func take_damage(amount: int) -> void:
 		velocity = Vector3.ZERO
 
 
+func set_weapon_type(weapon_type: String) -> void:
+	firearm_model.visible = weapon_type == "hitscan" or weapon_type == "shotgun" or weapon_type == "stun"
+	melee_model.visible = weapon_type == "melee"
+
+
 func _add_weapon_part(mesh_position: Vector3, size: Vector3, color: Color) -> void:
 	var mesh_instance := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -75,5 +98,5 @@ func _add_weapon_part(mesh_position: Vector3, size: Vector3, color: Color) -> vo
 	material.albedo_color = color
 	material.roughness = 0.7
 	mesh_instance.material_override = material
-	add_child(mesh_instance)
+	firearm_model.add_child(mesh_instance)
 
