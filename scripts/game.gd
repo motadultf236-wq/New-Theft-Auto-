@@ -4,6 +4,9 @@ const PlayerScript = preload("res://scripts/player.gd")
 const VehicleScript = preload("res://scripts/vehicle.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const StoryScript = preload("res://scripts/story_mode.gd")
+const WeaponCatalog = preload("res://scripts/weapon_catalog.gd")
+const ProjectileScript = preload("res://scripts/weapon_projectile.gd")
+const MineScript = preload("res://scripts/proximity_mine.gd")
 
 const BLOCK_SPACING := 48.0
 const CITY_RADIUS := 2
@@ -23,17 +26,7 @@ var camera_yaw := 0.0
 var camera_pitch := -0.16
 var fire_cooldown := 0.0
 var active_weapon := 0
-var weapons := [
-	{"name": "Fists", "type": "unarmed", "damage": 18, "interval": 0.45, "range": 2.0},
-	{"name": "Street Bat", "type": "melee", "damage": 48, "interval": 0.72, "range": 2.2},
-	{"name": "Service Pistol", "type": "hitscan", "capacity": 12, "ammo": 12, "reserve": 60, "damage": 34, "interval": 0.3, "range": 80.0, "spread": 0.002},
-	{"name": "Stun Tool", "type": "stun", "capacity": 1, "ammo": 1, "reserve": 5, "damage": 0, "interval": 1.1, "range": 18.0},
-	{"name": "Sawed-Off Shotgun", "type": "shotgun", "capacity": 2, "ammo": 2, "reserve": 20, "damage": 11, "pellets": 8, "interval": 0.9, "range": 36.0, "spread": 0.06},
-	{"name": "Compact SMG", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 14, "interval": 0.09, "range": 60.0, "spread": 0.018},
-	{"name": "Carbine Rifle", "type": "hitscan", "capacity": 24, "ammo": 24, "reserve": 96, "damage": 22, "interval": 0.13, "range": 90.0, "spread": 0.009},
-	{"name": "Precision Rifle", "type": "hitscan", "capacity": 8, "ammo": 8, "reserve": 32, "damage": 80, "interval": 1.0, "range": 150.0, "spread": 0.001},
-	{"name": "Folding Knife", "type": "melee", "damage": 38, "interval": 0.42, "range": 1.8}
-]
+var weapons: Array[Dictionary] = WeaponCatalog.all()
 var enemies: Array[Node3D] = []
 var random := RandomNumberGenerator.new()
 
@@ -79,16 +72,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		_reload_weapon()
 	elif event.is_action_pressed("story_interact"):
 		story_mode.interact(player, driving)
+	elif event.is_action_pressed("weapon_previous"):
+		_select_weapon(active_weapon - 1)
+	elif event.is_action_pressed("weapon_next"):
+		_select_weapon(active_weapon + 1)
 	elif event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		camera_yaw -= event.relative.x * 0.003
 		camera_pitch = clampf(camera_pitch - event.relative.y * 0.002, -0.85, 0.18)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_select_weapon(active_weapon - 1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_select_weapon(active_weapon + 1)
 	else:
 		for slot in range(weapons.size()):
-			if event.is_action_pressed("weapon_slot_%d" % (slot + 1)):
-				active_weapon = slot
-				player.set_weapon_type(weapons[active_weapon].type)
+			if slot < 9 and event.is_action_pressed("weapon_slot_%d" % (slot + 1)):
+				_select_weapon(slot)
 				break
 
 
@@ -103,7 +104,9 @@ func _setup_input() -> void:
 	_bind_key("pause", KEY_ESCAPE)
 	_bind_key("reload", KEY_R)
 	_bind_key("story_interact", KEY_F)
-	for slot in range(weapons.size()):
+	_bind_key("weapon_previous", KEY_Q)
+	_bind_key("weapon_next", KEY_G)
+	for slot in range(mini(weapons.size(), 9)):
 		_bind_key("weapon_slot_%d" % (slot + 1), KEY_1 + slot)
 	if not InputMap.has_action("fire"):
 		InputMap.add_action("fire")
@@ -364,19 +367,23 @@ func _update_hud() -> void:
 	if driving:
 		var speed_kmh := int(round(vehicle.velocity.length() * 3.6))
 		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nDRIVE  %03d km/h" % speed_kmh
-		hint_label.text = "WASD  Drive     SPACE  Handbrake     E  Exit vehicle     F  Mission     ESC  Mouse"
+		hint_label.text = "WASD  Drive     SPACE  Handbrake     E  Exit vehicle     F  Mission     Q/G or wheel  Weapon"
 		combat_label.text = ""
 		story_label.text = story_mode.status_text()
 		dialogue_label.text = story_mode.current_message()
 		crosshair.visible = false
 	else:
 		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nON FOOT   |   HEALTH %03d" % player.health
-		hint_label.text = "WASD  Move     SHIFT  Sprint     LMB  Fire     R  Reload     1-9  Weapon     F  Story/secret     E  Vehicle"
+		hint_label.text = "WASD  Move     SHIFT  Sprint     LMB  Use     R  Reload     1-9  Quick select     Q/G or wheel  Cycle     F  Story/secret"
 		var weapon: Dictionary = weapons[active_weapon]
 		if weapon.type == "melee" or weapon.type == "unarmed":
-			combat_label.text = "%s\nMELEE\nHOSTILES  %d" % [weapon.name, _count_living_enemies()]
+			combat_label.text = "%02d / %02d   %s\nMELEE\nHOSTILES  %d" % [active_weapon + 1, weapons.size(), weapon.name, _count_living_enemies()]
+		elif weapon.type == "scanner":
+			combat_label.text = "%02d / %02d   %s\nSCANNER\nHOSTILES  %d" % [active_weapon + 1, weapons.size(), weapon.name, _count_living_enemies()]
 		else:
-			combat_label.text = "%s\nAMMO  %02d / %03d\nHOSTILES  %d" % [weapon.name, weapon.ammo, weapon.reserve, _count_living_enemies()]
+			combat_label.text = "%02d / %02d   %s\nAMMO  %02d / %03d\nHOSTILES  %d" % [
+				active_weapon + 1, weapons.size(), weapon.name, weapon.ammo, weapon.reserve, _count_living_enemies()
+			]
 		story_label.text = story_mode.status_text()
 		dialogue_label.text = story_mode.current_message()
 		crosshair.visible = true
@@ -390,14 +397,24 @@ func _fire_weapon() -> void:
 	var weapon: Dictionary = weapons[active_weapon]
 	var weapon_type: String = weapon.type
 	var is_melee := weapon_type == "melee" or weapon_type == "unarmed"
-	if not is_melee and weapon.ammo <= 0:
+	var uses_ammo := weapon.has("capacity")
+	if uses_ammo and weapon.ammo <= 0:
 		fire_cooldown = 0.2
 		return
-	if not is_melee:
+	if uses_ammo:
 		weapon.ammo -= 1
 	fire_cooldown = weapon.interval
 	if is_melee:
 		_swing_melee(weapon)
+		return
+	if weapon_type == "scanner":
+		_scan_area()
+		return
+	if weapon_type == "mine":
+		_deploy_mine(weapon)
+		return
+	if weapon_type == "projectile":
+		_launch_projectile(weapon)
 		return
 	var pellets: int = weapon.get("pellets", 1)
 	for pellet in range(pellets):
@@ -418,6 +435,57 @@ func _fire_weapon() -> void:
 			collider.take_damage(weapon.damage)
 
 
+func _launch_projectile(weapon: Dictionary) -> void:
+	var direction := -camera.global_transform.basis.z
+	if weapon.get("thrown", false):
+		direction = (direction + Vector3.UP * 0.28).normalized()
+	var projectile = ProjectileScript.new()
+	projectile.name = weapon.name
+	projectile.configure(weapon, [player.get_rid(), vehicle.get_rid()], _nearest_enemy() if weapon.get("guided", false) else null)
+	add_child(projectile)
+	projectile.global_position = player.global_position + Vector3(0.0, 1.25, 0.0) + direction * 0.8
+	projectile.velocity = direction * weapon.get("speed", 16.0)
+	if weapon.get("thrown", false):
+		projectile.velocity.y += 2.0
+
+
+func _deploy_mine(weapon: Dictionary) -> void:
+	var mine = MineScript.new()
+	mine.name = weapon.name
+	mine.damage = weapon.damage
+	mine.blast_radius = weapon.radius
+	add_child(mine)
+	var forward := -camera.global_transform.basis.z
+	forward.y = 0.0
+	mine.global_position = player.global_position + forward.normalized() * 1.4 + Vector3(0.0, 0.05, 0.0)
+
+
+func _nearest_enemy():
+	var nearest = null
+	var nearest_distance := INF
+	for enemy in enemies:
+		if not is_instance_valid(enemy) or enemy.health <= 0:
+			continue
+		var distance: float = player.global_position.distance_to(enemy.global_position)
+		if distance < nearest_distance:
+			nearest = enemy
+			nearest_distance = distance
+	return nearest
+
+
+func _scan_area() -> void:
+	var visible_secrets := 0
+	for secret in story_mode.secrets:
+		if player.global_position.distance_to(secret.position) <= 35.0:
+			visible_secrets += 1
+	story_mode.announce("Scanner pulse: %d hostiles nearby, %d secret signals." % [_count_living_enemies(), visible_secrets])
+
+
+func _select_weapon(index: int) -> void:
+	active_weapon = posmod(index, weapons.size())
+	player.set_weapon_type(weapons[active_weapon].type)
+
+
 func _swing_melee(weapon: Dictionary) -> void:
 	var forward := -camera.global_transform.basis.z
 	for enemy in enemies:
@@ -431,7 +499,7 @@ func _swing_melee(weapon: Dictionary) -> void:
 
 func _reload_weapon() -> void:
 	var weapon: Dictionary = weapons[active_weapon]
-	if weapon.type == "melee" or weapon.type == "unarmed":
+	if not weapon.has("capacity"):
 		return
 	var needed: int = weapon.capacity - weapon.ammo
 	var loaded: int = mini(needed, weapon.reserve)

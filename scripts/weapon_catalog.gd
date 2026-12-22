@@ -1,0 +1,41 @@
+extends RefCounted
+
+
+static func all() -> Array[Dictionary]:
+	return [
+		{"name": "Baseball Bat", "type": "melee", "damage": 48, "interval": 0.72, "range": 2.2},
+		{"name": "Crowbar", "type": "melee", "damage": 42, "interval": 0.65, "range": 2.0},
+		{"name": "Fist", "type": "unarmed", "damage": 18, "interval": 0.45, "range": 1.8},
+		{"name": "Golf Club", "type": "melee", "damage": 44, "interval": 0.78, "range": 2.3},
+		{"name": "Hammer", "type": "melee", "damage": 52, "interval": 0.82, "range": 1.7},
+		{"name": "Hatchet", "type": "melee", "damage": 50, "interval": 0.68, "range": 1.8},
+		{"name": "Knife", "type": "melee", "damage": 36, "interval": 0.4, "range": 1.6},
+		{"name": "Nightstick", "type": "melee", "damage": 40, "interval": 0.58, "range": 2.0},
+		{"name": "Stun Gun", "type": "stun", "capacity": 1, "ammo": 1, "reserve": 5, "damage": 0, "interval": 1.0, "range": 18.0},
+		{"name": "Sawed-Off Shotgun", "type": "shotgun", "capacity": 2, "ammo": 2, "reserve": 20, "damage": 11, "pellets": 8, "interval": 0.9, "range": 36.0, "spread": 0.06},
+		{"name": "SMG", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 14, "interval": 0.09, "range": 60.0, "spread": 0.018},
+		{"name": "Advanced Rifle", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 23, "interval": 0.12, "range": 90.0, "spread": 0.012},
+		{"name": "Assault Rifle", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 25, "interval": 0.14, "range": 95.0, "spread": 0.014},
+		{"name": "Bullpup Rifle", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 24, "interval": 0.13, "range": 90.0, "spread": 0.012},
+		{"name": "Carbine Rifle", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 25, "interval": 0.13, "range": 100.0, "spread": 0.01},
+		{"name": "Special Carbine", "type": "hitscan", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 26, "interval": 0.14, "range": 100.0, "spread": 0.011},
+		{"name": "Heavy Sniper", "type": "hitscan", "capacity": 6, "ammo": 6, "reserve": 30, "damage": 100, "interval": 1.25, "range": 180.0, "spread": 0.001},
+		{"name": "Marksman Rifle", "type": "hitscan", "capacity": 10, "ammo": 10, "reserve": 40, "damage": 70, "interval": 0.8, "range": 140.0, "spread": 0.004},
+		{"name": "Sniper Rifle", "type": "hitscan", "capacity": 8, "ammo": 8, "reserve": 32, "damage": 85, "interval": 1.0, "range": 160.0, "spread": 0.002},
+		{"name": "Firework Launcher", "type": "projectile", "effect": "firework", "capacity": 1, "ammo": 1, "reserve": 8, "damage": 24, "radius": 3.0, "interval": 0.8, "range": 60.0, "speed": 24.0, "fuse": 1.4},
+		{"name": "Grenade Launcher", "type": "projectile", "effect": "explosive", "capacity": 6, "ammo": 6, "reserve": 24, "damage": 72, "radius": 6.5, "interval": 0.65, "range": 70.0, "speed": 20.0, "fuse": 2.0},
+		{"name": "Homing Launcher", "type": "projectile", "effect": "explosive", "guided": true, "capacity": 1, "ammo": 1, "reserve": 6, "damage": 78, "radius": 7.0, "interval": 1.0, "range": 100.0, "speed": 18.0, "fuse": 4.0},
+		{"name": "Minigun", "type": "hitscan", "capacity": 120, "ammo": 120, "reserve": 360, "damage": 8, "interval": 0.055, "range": 90.0, "spread": 0.025},
+		{"name": "Railgun", "type": "hitscan", "capacity": 5, "ammo": 5, "reserve": 20, "damage": 120, "interval": 1.1, "range": 180.0, "spread": 0.0},
+		{"name": "RPG", "type": "projectile", "effect": "explosive", "capacity": 1, "ammo": 1, "reserve": 6, "damage": 95, "radius": 8.0, "interval": 1.0, "range": 100.0, "speed": 24.0, "fuse": 4.0},
+		{"name": "Ball", "type": "projectile", "effect": "distraction", "capacity": 1, "ammo": 1, "reserve": 8, "damage": 0, "radius": 1.0, "interval": 0.5, "range": 28.0, "speed": 13.0, "fuse": 3.0, "thrown": true},
+		{"name": "BZ Gas", "type": "projectile", "effect": "gas", "capacity": 1, "ammo": 1, "reserve": 4, "damage": 0, "radius": 5.0, "interval": 0.7, "range": 26.0, "speed": 13.0, "fuse": 3.0, "thrown": true},
+		{"name": "Grenade", "type": "projectile", "effect": "explosive", "capacity": 1, "ammo": 1, "reserve": 6, "damage": 70, "radius": 6.0, "interval": 0.7, "range": 28.0, "speed": 14.0, "fuse": 2.5, "thrown": true},
+		{"name": "Jerry Can", "type": "projectile", "effect": "fuel", "capacity": 1, "ammo": 1, "reserve": 4, "damage": 32, "radius": 4.0, "interval": 0.8, "range": 24.0, "speed": 12.0, "fuse": 3.0, "thrown": true},
+		{"name": "Molotov Cocktail", "type": "projectile", "effect": "fire", "capacity": 1, "ammo": 1, "reserve": 4, "damage": 48, "radius": 4.5, "interval": 0.8, "range": 24.0, "speed": 12.0, "fuse": 3.0, "thrown": true},
+		{"name": "Proximity Mine", "type": "mine", "effect": "explosive", "capacity": 1, "ammo": 1, "reserve": 4, "damage": 75, "radius": 5.0, "interval": 0.9},
+		{"name": "Sticky Bomb", "type": "projectile", "effect": "explosive", "sticky": true, "capacity": 1, "ammo": 1, "reserve": 5, "damage": 75, "radius": 6.0, "interval": 0.7, "range": 28.0, "speed": 13.0, "fuse": 4.0, "thrown": true},
+		{"name": "Tear Gas", "type": "projectile", "effect": "gas", "capacity": 1, "ammo": 1, "reserve": 4, "damage": 0, "radius": 5.0, "interval": 0.7, "range": 26.0, "speed": 13.0, "fuse": 3.0, "thrown": true},
+		{"name": "Digiscanner", "type": "scanner", "interval": 1.0},
+		{"name": "Remote Sniper", "type": "hitscan", "capacity": 10, "ammo": 10, "reserve": 40, "damage": 95, "interval": 1.0, "range": 200.0, "spread": 0.0}
+	]

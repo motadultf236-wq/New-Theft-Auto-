@@ -11,6 +11,7 @@ var body_material: StandardMaterial3D
 
 
 func _ready() -> void:
+	add_to_group("hostiles")
 	var collision := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4

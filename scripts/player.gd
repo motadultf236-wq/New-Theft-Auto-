@@ -84,7 +84,7 @@ func take_damage(amount: int) -> void:
 
 
 func set_weapon_type(weapon_type: String) -> void:
-	firearm_model.visible = weapon_type == "hitscan" or weapon_type == "shotgun" or weapon_type == "stun"
+	firearm_model.visible = weapon_type not in ["melee", "unarmed", "scanner", "mine"]
 	melee_model.visible = weapon_type == "melee"
 
 

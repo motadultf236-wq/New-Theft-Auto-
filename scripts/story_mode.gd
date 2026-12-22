@@ -128,6 +128,10 @@ func current_message() -> String:
 	return message if message_time > 0.0 else ""
 
 
+func announce(value: String) -> void:
+	_set_message(value)
+
+
 func secret_count() -> int:
 	return secrets.size()
 
