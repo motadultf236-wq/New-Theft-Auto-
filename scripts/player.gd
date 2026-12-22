@@ -4,6 +4,9 @@ var input_enabled := true
 var walk_speed := 5.0
 var sprint_speed := 8.0
 var acceleration := 24.0
+var health := 100
+var damage_cooldown := 0.0
+var spawn_position := Vector3(-7.0, 0.0, 2.0)
 
 
 func _ready() -> void:
@@ -26,9 +29,12 @@ func _ready() -> void:
 	material.roughness = 0.95
 	body_mesh.material_override = material
 	add_child(body_mesh)
+	_add_weapon_part(Vector3(0.42, 1.08, -0.3), Vector3(0.16, 0.12, 0.48), Color(0.11, 0.12, 0.13))
+	_add_weapon_part(Vector3(0.42, 0.98, -0.12), Vector3(0.18, 0.2, 0.16), Color(0.16, 0.16, 0.15))
 
 
 func _physics_process(delta: float) -> void:
+	damage_cooldown = maxf(0.0, damage_cooldown - delta)
 	if not input_enabled:
 		return
 	var input_direction := Vector2(
@@ -46,4 +52,28 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
+
+
+func take_damage(amount: int) -> void:
+	if damage_cooldown > 0.0 or not input_enabled:
+		return
+	health = maxi(0, health - amount)
+	damage_cooldown = 0.55
+	if health == 0:
+		health = 100
+		global_position = spawn_position
+		velocity = Vector3.ZERO
+
+
+func _add_weapon_part(mesh_position: Vector3, size: Vector3, color: Color) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = mesh_position
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.7
+	mesh_instance.material_override = material
+	add_child(mesh_instance)
 

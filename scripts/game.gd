@@ -2,6 +2,7 @@ extends Node3D
 
 const PlayerScript = preload("res://scripts/player.gd")
 const VehicleScript = preload("res://scripts/vehicle.gd")
+const EnemyScript = preload("res://scripts/enemy.gd")
 
 const BLOCK_SPACING := 48.0
 const CITY_RADIUS := 2
@@ -11,8 +12,18 @@ var vehicle
 var camera: Camera3D
 var hud_label: Label
 var hint_label: Label
+var combat_label: Label
+var crosshair: Label
 var driving := false
-var daylight := 0.0
+var camera_yaw := 0.0
+var camera_pitch := -0.16
+var fire_cooldown := 0.0
+var active_weapon := 0
+var weapons := [
+	{"name": "Service Pistol", "capacity": 12, "ammo": 12, "reserve": 60, "damage": 34, "interval": 0.3},
+	{"name": "Compact SMG", "capacity": 30, "ammo": 30, "reserve": 120, "damage": 14, "interval": 0.09}
+]
+var enemies: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -22,18 +33,23 @@ func _ready() -> void:
 	_build_city()
 	_create_vehicle()
 	_create_player()
+	_create_enemies()
 	_create_hud()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:
 	var target: Node3D = vehicle if driving else player
 	if not is_instance_valid(target):
 		return
-	var camera_offset := Vector3(0.0, 3.1, 6.4) if driving else Vector3(0.0, 2.5, 5.2)
-	var desired_position := target.global_position + target.global_transform.basis * camera_offset
+	fire_cooldown = maxf(0.0, fire_cooldown - delta)
+	var camera_distance := 7.0 if driving else 5.8
+	var camera_offset := Vector3(0.0, 0.0, camera_distance).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+	var desired_position := target.global_position + Vector3(0.0, 1.2, 0.0) + camera_offset
 	camera.global_position = camera.global_position.lerp(desired_position, 1.0 - exp(-5.0 * delta))
-	camera.look_at(target.global_position + Vector3(0.0, 1.0 if driving else 1.25, 0.0), Vector3.UP)
+	camera.look_at(target.global_position + Vector3(0.0, 1.2, 0.0), Vector3.UP)
+	if not driving and Input.is_action_pressed("fire"):
+		_fire_weapon()
 	_update_hud()
 
 
@@ -43,8 +59,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_exit_vehicle()
 		else:
 			_enter_vehicle_if_close()
+	elif event.is_action_pressed("reload"):
+		_reload_weapon()
+	elif event.is_action_pressed("weapon_pistol"):
+		active_weapon = 0
+	elif event.is_action_pressed("weapon_smg"):
+		active_weapon = 1
 	elif event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		camera_yaw -= event.relative.x * 0.003
+		camera_pitch = clampf(camera_pitch - event.relative.y * 0.002, -0.85, 0.18)
 
 
 func _setup_input() -> void:
@@ -56,6 +81,14 @@ func _setup_input() -> void:
 	_bind_key("handbrake", KEY_SPACE)
 	_bind_key("interact", KEY_E)
 	_bind_key("pause", KEY_ESCAPE)
+	_bind_key("reload", KEY_R)
+	_bind_key("weapon_pistol", KEY_1)
+	_bind_key("weapon_smg", KEY_2)
+	if not InputMap.has_action("fire"):
+		InputMap.add_action("fire")
+	var fire_event := InputEventMouseButton.new()
+	fire_event.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("fire", fire_event)
 
 
 func _bind_key(action_name: StringName, keycode: Key) -> void:
@@ -230,6 +263,15 @@ func _create_player() -> void:
 	add_child(player)
 
 
+func _create_enemies() -> void:
+	for spawn_position in [Vector3(1.0, 0.0, -4.0), Vector3(18.0, 0.0, 4.0), Vector3(-22.0, 0.0, 3.0)]:
+		var enemy = EnemyScript.new()
+		enemy.target = player
+		enemy.position = spawn_position
+		add_child(enemy)
+		enemies.append(enemy)
+
+
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -249,6 +291,28 @@ func _create_hud() -> void:
 	hint_label.add_theme_font_size_override("font_size", 16)
 	hint_label.add_theme_color_override("font_color", Color(0.92, 0.92, 0.88))
 	layer.add_child(hint_label)
+	combat_label = Label.new()
+	combat_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	combat_label.offset_left = -290.0
+	combat_label.offset_top = 22.0
+	combat_label.offset_right = -28.0
+	combat_label.offset_bottom = 110.0
+	combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	combat_label.add_theme_font_size_override("font_size", 19)
+	combat_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.91))
+	layer.add_child(combat_label)
+	crosshair = Label.new()
+	crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair.offset_left = -14.0
+	crosshair.offset_top = -20.0
+	crosshair.offset_right = 14.0
+	crosshair.offset_bottom = 20.0
+	crosshair.text = "+"
+	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	crosshair.add_theme_font_size_override("font_size", 24)
+	crosshair.add_theme_color_override("font_color", Color(1.0, 0.88, 0.64))
+	layer.add_child(crosshair)
 
 
 func _update_hud() -> void:
@@ -256,9 +320,55 @@ func _update_hud() -> void:
 		var speed_kmh := int(round(vehicle.velocity.length() * 3.6))
 		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nDRIVE  %03d km/h" % speed_kmh
 		hint_label.text = "WASD  Drive     SPACE  Handbrake     E  Exit vehicle     ESC  Release mouse"
+		combat_label.text = ""
+		crosshair.visible = false
 	else:
-		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nON FOOT"
-		hint_label.text = "WASD  Move     SHIFT  Sprint     E  Enter nearby vehicle     ESC  Release mouse"
+		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nON FOOT   |   HEALTH %03d" % player.health
+		hint_label.text = "WASD  Move     SHIFT  Sprint     LMB  Fire     R  Reload     1/2  Select weapon     E  Vehicle     ESC  Mouse"
+		var weapon: Dictionary = weapons[active_weapon]
+		combat_label.text = "%s\nAMMO  %02d / %03d\nHOSTILES  %d" % [
+			weapon.name,
+			weapon.ammo,
+			weapon.reserve,
+			_count_living_enemies()
+		]
+		crosshair.visible = true
+
+
+func _fire_weapon() -> void:
+	if fire_cooldown > 0.0:
+		return
+	var weapon: Dictionary = weapons[active_weapon]
+	if weapon.ammo <= 0:
+		fire_cooldown = 0.2
+		return
+	weapon.ammo -= 1
+	fire_cooldown = weapon.interval
+	var origin := camera.global_position
+	var destination := origin - camera.global_transform.basis.z * 100.0
+	var query := PhysicsRayQueryParameters3D.create(origin, destination)
+	query.exclude = [player.get_rid(), vehicle.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var collider: Object = hit.collider
+		if collider.has_method("take_damage"):
+			collider.take_damage(weapon.damage)
+
+
+func _reload_weapon() -> void:
+	var weapon: Dictionary = weapons[active_weapon]
+	var needed: int = weapon.capacity - weapon.ammo
+	var loaded: int = mini(needed, weapon.reserve)
+	weapon.ammo += loaded
+	weapon.reserve -= loaded
+
+
+func _count_living_enemies() -> int:
+	var living := 0
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.health > 0:
+			living += 1
+	return living
 
 
 func _enter_vehicle_if_close() -> void:
