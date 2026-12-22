@@ -1,0 +1,284 @@
+extends Node3D
+
+const PlayerScript = preload("res://scripts/player.gd")
+const VehicleScript = preload("res://scripts/vehicle.gd")
+
+const BLOCK_SPACING := 48.0
+const CITY_RADIUS := 2
+
+var player
+var vehicle
+var camera: Camera3D
+var hud_label: Label
+var hint_label: Label
+var driving := false
+var daylight := 0.0
+
+
+func _ready() -> void:
+	_setup_input()
+	_setup_environment()
+	camera = get_node("FollowCamera")
+	_build_city()
+	_create_vehicle()
+	_create_player()
+	_create_hud()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _process(delta: float) -> void:
+	var target: Node3D = vehicle if driving else player
+	if not is_instance_valid(target):
+		return
+	var camera_offset := Vector3(0.0, 3.1, 6.4) if driving else Vector3(0.0, 2.5, 5.2)
+	var desired_position := target.global_position + target.global_transform.basis * camera_offset
+	camera.global_position = camera.global_position.lerp(desired_position, 1.0 - exp(-5.0 * delta))
+	camera.look_at(target.global_position + Vector3(0.0, 1.0 if driving else 1.25, 0.0), Vector3.UP)
+	_update_hud()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact"):
+		if driving:
+			_exit_vehicle()
+		else:
+			_enter_vehicle_if_close()
+	elif event.is_action_pressed("pause"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+
+
+func _setup_input() -> void:
+	_bind_key("move_forward", KEY_W)
+	_bind_key("move_backward", KEY_S)
+	_bind_key("move_left", KEY_A)
+	_bind_key("move_right", KEY_D)
+	_bind_key("sprint", KEY_SHIFT)
+	_bind_key("handbrake", KEY_SPACE)
+	_bind_key("interact", KEY_E)
+	_bind_key("pause", KEY_ESCAPE)
+
+
+func _bind_key(action_name: StringName, keycode: Key) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	InputMap.action_add_event(action_name, event)
+
+
+func _setup_environment() -> void:
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.18, 0.36, 0.55)
+	sky_material.sky_horizon_color = Color(0.72, 0.78, 0.8)
+	sky_material.ground_bottom_color = Color(0.16, 0.18, 0.19)
+	sky_material.ground_horizon_color = Color(0.55, 0.59, 0.58)
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.62, 0.68, 0.76)
+	environment.ambient_light_energy = 0.7
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.62, 0.7, 0.75)
+	environment.fog_density = 0.0015
+	world_environment.environment = environment
+	add_child(world_environment)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	add_child(sun)
+
+
+func _build_city() -> void:
+	_add_box("CityBase", Vector3(0.0, -0.5, 0.0), Vector3(260.0, 1.0, 260.0), Color(0.21, 0.27, 0.22), true)
+	var asphalt := Color(0.13, 0.15, 0.16)
+	var sidewalk := Color(0.43, 0.45, 0.44)
+	for block in range(-CITY_RADIUS, CITY_RADIUS + 1):
+		var street_position := float(block) * BLOCK_SPACING
+		_add_box("EastWestRoad", Vector3(0.0, 0.015, street_position), Vector3(260.0, 0.08, 12.0), asphalt, false)
+		_add_box("NorthSouthRoad", Vector3(street_position, 0.016, 0.0), Vector3(12.0, 0.08, 260.0), asphalt, false)
+		_add_lane_marks(street_position)
+
+	for block_x in range(-CITY_RADIUS, CITY_RADIUS):
+		for block_z in range(-CITY_RADIUS, CITY_RADIUS):
+			var center := Vector3((block_x + 0.5) * BLOCK_SPACING, 0.0, (block_z + 0.5) * BLOCK_SPACING)
+			_add_box("Sidewalk", center + Vector3(0.0, 0.09, 0.0), Vector3(33.0, 0.18, 33.0), sidewalk, false)
+			_add_building_block(center, block_x, block_z)
+
+	for street in range(-CITY_RADIUS, CITY_RADIUS + 1):
+		var p := float(street) * BLOCK_SPACING
+		_add_streetlight(Vector3(7.5, 0.0, p + 8.0))
+		_add_streetlight(Vector3(p + 8.0, 0.0, -7.5))
+
+	_add_tree(Vector3(-16.0, 0.0, -15.0))
+	_add_tree(Vector3(17.0, 0.0, 16.0))
+	_add_tree(Vector3(-63.0, 0.0, 39.0))
+
+
+func _add_lane_marks(street_position: float) -> void:
+	for mark in range(-10, 11):
+		var x := float(mark) * 11.0
+		if absf(x - street_position) > 7.0:
+			_add_box("RoadDash", Vector3(x, 0.07, street_position), Vector3(3.0, 0.025, 0.14), Color(0.84, 0.78, 0.55), false)
+		var z := float(mark) * 11.0
+		if absf(z - street_position) > 7.0:
+			_add_box("RoadDash", Vector3(street_position, 0.07, z), Vector3(0.14, 0.025, 3.0), Color(0.84, 0.78, 0.55), false)
+
+
+func _add_building_block(center: Vector3, block_x: int, block_z: int) -> void:
+	var seed_value := absi(block_x * 37 + block_z * 91 + 173)
+	var palette := [
+		Color(0.57, 0.52, 0.45),
+		Color(0.47, 0.52, 0.53),
+		Color(0.62, 0.59, 0.52),
+		Color(0.38, 0.44, 0.47),
+		Color(0.66, 0.63, 0.56)
+	]
+	for part in range(3):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value * 13 + part * 71
+		var width := rng.randf_range(8.0, 12.5)
+		var depth := rng.randf_range(8.0, 12.0)
+		var height := rng.randf_range(9.0, 25.0)
+		var local_position := Vector3(rng.randf_range(-8.0, 8.0), height * 0.5 + 0.18, rng.randf_range(-8.0, 8.0))
+		var facade: Color = palette[rng.randi_range(0, palette.size() - 1)]
+		_add_box("Building", center + local_position, Vector3(width, height, depth), facade, true)
+		_add_box("Roof", center + local_position + Vector3(0.0, height * 0.5 + 0.2, 0.0), Vector3(width + 0.18, 0.35, depth + 0.18), facade.darkened(0.18), false)
+		for floor_index in range(1, int(height / 3.2)):
+			var y := local_position.y - height * 0.5 + float(floor_index) * 3.2
+			for window_index in range(3):
+				var window_x := local_position.x + (float(window_index) - 1.0) * width * 0.27
+				var window_z := local_position.z + (float(window_index) - 1.0) * depth * 0.27
+				var glass := Color(0.17, 0.26, 0.3)
+				_add_box("Window", center + Vector3(window_x, y, local_position.z - depth * 0.5 - 0.025), Vector3(width * 0.16, 1.15, 0.06), glass, false)
+				_add_box("Window", center + Vector3(window_x, y, local_position.z + depth * 0.5 + 0.025), Vector3(width * 0.16, 1.15, 0.06), glass, false)
+				_add_box("Window", center + Vector3(local_position.x - width * 0.5 - 0.025, y, window_z), Vector3(0.06, 1.15, depth * 0.16), glass, false)
+				_add_box("Window", center + Vector3(local_position.x + width * 0.5 + 0.025, y, window_z), Vector3(0.06, 1.15, depth * 0.16), glass, false)
+		_add_rooftop_unit(center + local_position + Vector3(width * 0.22, height * 0.5 + 0.55, depth * 0.15))
+
+
+func _add_rooftop_unit(position: Vector3) -> void:
+	_add_box("RooftopVent", position, Vector3(1.7, 0.55, 1.2), Color(0.35, 0.37, 0.36), false)
+	_add_box("VentCap", position + Vector3(0.0, 0.34, 0.0), Vector3(1.9, 0.12, 1.4), Color(0.26, 0.28, 0.28), false)
+
+
+func _add_streetlight(position: Vector3) -> void:
+	_add_box("LampPost", position + Vector3(0.0, 2.5, 0.0), Vector3(0.12, 5.0, 0.12), Color(0.16, 0.18, 0.19), false)
+	_add_box("LampArm", position + Vector3(0.0, 4.8, -0.8), Vector3(0.12, 0.12, 1.7), Color(0.16, 0.18, 0.19), false)
+	_add_box("Lamp", position + Vector3(0.0, 4.72, -1.5), Vector3(0.5, 0.13, 0.38), Color(0.92, 0.82, 0.59), false)
+
+
+func _add_tree(position: Vector3) -> void:
+	_add_box("TreeTrunk", position + Vector3(0.0, 1.5, 0.0), Vector3(0.45, 3.0, 0.45), Color(0.29, 0.21, 0.15), false)
+	var crown := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 2.4
+	mesh.height = 4.5
+	crown.mesh = mesh
+	crown.position = position + Vector3(0.0, 4.0, 0.0)
+	crown.material_override = _material(Color(0.17, 0.3, 0.19))
+	add_child(crown)
+
+
+func _add_box(node_name: String, position: Vector3, size: Vector3, color: Color, solid: bool) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	mesh_instance.mesh = box_mesh
+	mesh_instance.material_override = _material(color)
+	mesh_instance.position = position
+	if not solid:
+		add_child(mesh_instance)
+		return
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = position
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	body.add_child(mesh_instance)
+	mesh_instance.position = Vector3.ZERO
+	add_child(body)
+
+
+func _material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.82
+	return material
+
+
+func _create_vehicle() -> void:
+	vehicle = VehicleScript.new()
+	vehicle.name = "PlayerVehicle"
+	vehicle.position = Vector3(7.0, 0.0, 2.0)
+	add_child(vehicle)
+
+
+func _create_player() -> void:
+	player = PlayerScript.new()
+	player.name = "Player"
+	player.position = Vector3(-7.0, 0.0, 2.0)
+	add_child(player)
+
+
+func _create_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud_label = Label.new()
+	hud_label.position = Vector2(28.0, 22.0)
+	hud_label.add_theme_font_size_override("font_size", 19)
+	hud_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.91))
+	hud_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.8))
+	hud_label.add_theme_constant_override("shadow_offset_x", 2)
+	hud_label.add_theme_constant_override("shadow_offset_y", 2)
+	layer.add_child(hud_label)
+	hint_label = Label.new()
+	hint_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint_label.offset_left = 28.0
+	hint_label.offset_top = -52.0
+	hint_label.offset_bottom = -18.0
+	hint_label.add_theme_font_size_override("font_size", 16)
+	hint_label.add_theme_color_override("font_color", Color(0.92, 0.92, 0.88))
+	layer.add_child(hint_label)
+
+
+func _update_hud() -> void:
+	if driving:
+		var speed_kmh := int(round(vehicle.velocity.length() * 3.6))
+		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nDRIVE  %03d km/h" % speed_kmh
+		hint_label.text = "WASD  Drive     SPACE  Handbrake     E  Exit vehicle     ESC  Release mouse"
+	else:
+		hud_label.text = "NEW THEFT AUTO  /  CITY DISTRICT\nON FOOT"
+		hint_label.text = "WASD  Move     SHIFT  Sprint     E  Enter nearby vehicle     ESC  Release mouse"
+
+
+func _enter_vehicle_if_close() -> void:
+	if player.global_position.distance_to(vehicle.global_position) > 4.5:
+		return
+	driving = true
+	player.input_enabled = false
+	player.visible = false
+	player.collision_layer = 0
+	player.collision_mask = 0
+	vehicle.driving = true
+
+
+func _exit_vehicle() -> void:
+	driving = false
+	vehicle.driving = false
+	player.global_position = vehicle.global_position + vehicle.global_transform.basis.x * 2.2
+	player.velocity = Vector3.ZERO
+	player.collision_layer = 1
+	player.collision_mask = 1
+	player.visible = true
+	player.input_enabled = true
+
